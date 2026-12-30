@@ -87,3 +87,5 @@ input:not([type=checkbox]):not([type=radio]):not([type=file]),select{width:100%;
 .head select{width:auto}
 details{margin-top:.6rem}summary{min-height:44px;display:flex;align-items:center;cursor:pointer;color:var(--soft)}
 .bank .row{justify-content:space-between;flex-wrap:nowrap;align-items:flex-start}
+a.btn{display:inline-flex;align-items:center;text-decoration:none}
+ol{padding-left:1.2rem;margin:0 0 .85rem}

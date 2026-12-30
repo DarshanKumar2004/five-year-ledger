@@ -2,6 +2,7 @@ import * as C from './calc.js';
 import * as V from './vault.js';
 import { sample } from './sample.js';
 import { lineChart } from './chart.js';
+import * as B from './bank.js';
 
 const $ = s => document.querySelector(s), app = $('#app'), tabs = $('#tabs'), sheet = $('#sheet');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' })[c]);
@@ -42,7 +43,7 @@ function gate(err = '') {
     catch (x) { gate(has ? 'That passcode does not open this ledger.' : 'This browser could not save the ledger. Private browsing can block it.'); }
   };
 }
-function start() { view = 'Spending'; ym = C.today().slice(0, 7); openedAt = Date.now(); tabs.hidden = false; render(); }
+function start() { view = 'Spending'; ym = C.today().slice(0, 7); openedAt = Date.now(); tabs.hidden = false; render(); if (data.bank && Date.now() - (data.bank.last || 0) > 6 * 3600e3) sync(true); }
 
 // ---- views ----
 function render() {
@@ -67,6 +68,7 @@ function spending() {
     <dl class="split"><div><dt><i class="dot f-spent"></i>Spent</dt><dd>${usd(m.spent)}</dd></div><div><dt><i class="dot f-inv"></i>Invested</dt><dd>${usd(pay)}</dd></div><div><dt><i class="dot f-kept"></i>Net savings</dt><dd class="${m.net < 0 ? 'over' : ''}">${usd(m.net)}</dd></div></dl>
     ${m.fromSavings > 0 ? `<p class="small soft">Another ${usd(m.fromSavings)} moved from savings into investments. It isn't counted against net savings.</p>` : ''}
     <div class="row" id="add"><button class="btn" data-do="add">Add entry</button><button class="btn alt" data-do="bank">Import bank CSV</button></div></section>
+  ${data.bank?.inbox?.length ? `<section><button class="line" data-do="inbox"><span>${data.bank.inbox.length} new from your bank</span><span class="amt">Review</span></button></section>` : ''}
   ${todo ? `<section><button class="line" data-do="sortout"><span>${todo} ${todo === 1 ? 'entry needs' : 'entries need'} a category</span><span class="amt">Sort now</span></button></section>` : ''}
   <section><h2>Where it went</h2><ul class="list">${C.PERSONAL.map(c => { const s = m.cats[c], b = bud[c] || 0; return `<li><div class="line"><span>${c}</span><span class="amt">${s == null ? '<span class="soft">not split out</span>' : usd(s)}${b ? `<small>${s != null && s > b ? `<span class="over">${usd0(s - b)} over ${usd0(b)}</span>` : `of ${usd0(b)}`}</small>` : ''}</span></div>${b && s != null ? `<div class="meter${s > b ? ' full' : ''}"><i data-w="${s / b * 100}"></i></div>` : ''}</li>`; }).join('')}
     ${m.other ? `<li><div class="line"><span>${m.imported ? 'Other' : 'Subscriptions'}${m.imported ? '<small>Subscriptions and anything not split out</small>' : ''}</span><span class="amt">${usd(m.other)}</span></div></li>` : ''}</ul></section>
@@ -104,8 +106,16 @@ function settings() {
   <section><h2>Subscriptions</h2><p class="small soft">Counted as spent every month, so don't log them again.</p><ul class="list">${s.subscriptions.map((x, i) => `<li><button class="line" data-do="sub" data-id="${i}"><span>${esc(x.name)}</span><span class="amt">${usd(x.amount)}</span></button></li>`).join('')}<li><button class="line" data-do="sub" data-id="new"><span>Add a subscription</span></button></li></ul></section>
   <section><h2>Accounts</h2><ul class="list">${data.accounts.map(a => `<li><button class="line" data-do="acct" data-id="${esc(a.id)}"><span>${esc(a.name)}<small>${esc(a.provider || '')}</small></span><span class="amt">Edit</span></button></li>`).join('')}<li><button class="line" data-do="acct" data-id="new"><span>Add an account</span></button></li></ul></section>
   <section><h2>Contribution limits</h2><button class="line" data-do="limits"><span>${s.limitsYear}: IRA ${usd0(s.limits.ira)}, 401(k) ${usd0(s.limits.k401)}, HSA ${usd0(s.limits.hsa)}</span><span class="amt">Edit</span></button></section>
-  <section><h2>Bank connections</h2><p class="small soft">Live connections need a private server to hold the keys, so they arrive with the home server version. Until then, import CSV files from your bank on the Spending page.</p></section>
+  ${connections()}
   ${demo ? '' : '<section><h2>Erase</h2><p class="small soft">Removes the ledger from this device. Backups you downloaded are not affected.</p><button class="btn bad" data-do="erase">Erase this ledger</button></section>'}`;
+}
+const target = to => to === 'spend' ? 'Spending' : to === 'skip' || !to ? 'Not used' : data.accounts.find(a => a.id === to)?.name || 'Not used';
+function connections() {
+  const b = data.bank;
+  if (!b) return `<section><h2>Bank connection</h2><p class="small soft">Connects through SimpleFIN, a read-only service that costs $1.50 a month. You sign in to your banks there, never here. The connection key is stored inside your encrypted ledger.</p><div class="row" id="add">${demo ? '<button class="btn" data-do="testbank">Connect the test bank</button>' : '<button class="btn" data-do="connect">Connect</button><a class="btn alt" href="https://beta-bridge.simplefin.org/simplefin/create" target="_blank" rel="noopener noreferrer">Get a setup token</a>'}</div></section>`;
+  return `<section><h2>Bank connection</h2><p class="small soft">${b.last ? `Last synced ${new Date(b.last).toLocaleString('en-US', { month:'short', day:'numeric', hour:'numeric', minute:'2-digit' })}. ` : ''}Counting transactions from ${dayLabel(b.start)}.</p>${(b.errors || []).map(e => `<p class="over small">${esc(e)}</p>`).join('')}
+    <ul class="list">${(b.accounts || []).map(a => `<li><button class="line" data-do="link"><span>${esc(a.name)}<small>${esc(a.org ? a.org + ', ' : '')}${esc(target(b.links[a.id]?.to))}</small></span><span class="amt">${usd(a.balance)}</span></button>${a.recent?.length ? `<details><summary>Latest transactions</summary><ul class="list">${a.recent.map(t => `<li><div class="line"><span>${esc(t.note)}<small>${dayLabel(t.date)}</small></span><span class="amt">${t.amount > 0 ? '+' : ''}${usd(t.amount)}</span></div></li>`).join('')}</ul></details>` : ''}</li>`).join('')}</ul>
+    <div class="row" id="add"><button class="btn" data-do="sync">Sync now</button><button class="btn alt" data-do="link">Change links</button><button class="btn bad" data-do="disconnect">Disconnect</button></div></section>`;
 }
 const VIEWS = { Spending:spending, Investing:investing, Trends:trendsView, Settings:settings };
 const AFTER = {
@@ -164,11 +174,41 @@ function review(rows, dupes) {
   ask(`Review ${rows.length} ${rows.length === 1 ? 'row' : 'rows'}`, `<p class="small soft f">Transfers and card payments start as "Leave out" so they aren't counted twice.${dupes ? ` ${dupes} already in your ledger were skipped.` : ''}</p><ul class="list bank">${rows.map((r, i) => `<li><div class="row"><span>${esc(r.note)}<br><span class="small soft">${dayLabel(r.date)}</span></span><b>${r.kind === 'income' ? '+' : ''}${usd(r.amount)}</b></div><select name="r${i}" aria-label="Category for ${esc(r.note)}">${opt(r.kind === 'income' ? [['keep','Income'],['biz','Dropshipping income'],['skip','Leave out']] : [['','Decide later'], ...C.CATS, ['skip','Leave out']], r.skip ? 'skip' : r.kind === 'income' ? 'keep' : r.cat)}</select></li>`).join('')}</ul>`,
     f => { let n = 0; rows.forEach((r, i) => { const c = f.get('r' + i); if (c === 'skip') return; n++; data.txns.push({ id:uid(), date:r.date, amount:r.amount, kind:r.kind, note:r.note, bank:r.bank, cat:r.kind === 'expense' ? c : null, biz:c === 'biz' }); }); commit(`${n} added`); }, { label:'Add to ledger' });
 }
+let syncing = false;
+async function sync(quiet) {
+  if (syncing || !data?.bank) return; syncing = true; const mine = data; if (!quiet) toast('Syncing');
+  try { const got = await B.pull(mine.bank); if (data !== mine) return; const n = B.absorb(data, got); if (sheet.open) { if (!demo) await V.save(data); } else await commit(); if (!quiet || n.rows) toast(n.rows ? `${n.rows} new to review` : got.errors.length ? 'Synced, but a bank needs attention. See Settings.' : 'Synced. Nothing new.'); }
+  catch (x) { if (data === mine) { mine.bank.errors = [x.message]; if (!sheet.open) render(); toast(x.message); } } finally { syncing = false; }
+}
+async function hookUp(c) { const got = await B.pull(c); const bank = { ...c, links:{}, seen:{}, inbox:[], start:B.defaultStart(data), last:0, errors:got.errors, accounts:[] };
+  data.bank = bank; B.absorb(data, got); if (!demo) await V.save(data); return got; }
+function connect() {
+  ask('Connect to SimpleFIN', '<ol class="small soft f"><li>Sign up at SimpleFIN and add your banks there.</li><li>Create a setup token there and copy it.</li><li>Paste it here. It works once.</li></ol>' + field('Setup token', 'token', 'type="text" required autocomplete="off" autocapitalize="off" spellcheck="false"'), async f => { const b = sheet.querySelector('.btn'); b.disabled = true; try { await hookUp(await B.claim(f.get('token'))); } finally { b.disabled = false; } setTimeout(links, 0); }, { label:'Connect' });
+}
+function guess(a) { const n = `${a.org} ${a.name}`.toLowerCase(), by = t => data.accounts.find(x => x.type === t)?.id;
+  return (/hsa|health sav/.test(n) && by('hsa')) || (/401|retirement|ascensus/.test(n) && by('k401')) || (/roth|\bira\b/.test(n) && by('ira')) || (/brokerage|individual|invest/.test(n) && by('brokerage')) || (/check|card|credit|sapphire|freedom/.test(n) ? 'spend' : 'skip'); }
+function links() {
+  render(); const b = data.bank; if (!b.accounts.length) return toast('Connected, but SimpleFIN has no accounts yet. Add your banks there, then sync.');
+  ask('What is each account for?', `<p class="small soft f">Spending accounts bring in transactions. Investing accounts update their value and bring in deposits.</p>` + b.accounts.map((a, i) => `<label class="f"><span>${esc(a.org ? a.org + ', ' : '')}${esc(a.name)} (${usd(a.balance)})</span><select name="l${i}">${opt([['spend','Spending'], ...data.accounts.map(x => [x.id, x.name]), ['skip','Don’t use']], b.links[a.id]?.to || guess(a))}</select></label>`).join('') + field('Count transactions from', 'start', 'type="date" required', b.start) + (Object.keys(data.base).length ? '<p class="small soft f">Your spreadsheet totals already include everything before this date.</p>' : ''),
+    f => { b.accounts.forEach((a, i) => b.links[a.id] = { to:f.get('l' + i) }); b.start = f.get('start'); b.inbox = []; commit('Links saved'); setTimeout(() => sync(), 0); });
+}
+function inbox() {
+  const b = data.bank, rows = b.inbox.slice(0, 40), name = id => data.accounts.find(a => a.id === id)?.name || 'account';
+  ask(`Review ${rows.length} from your bank`, `<ul class="list bank">${rows.map((r, i) => `<li><div class="row"><span>${esc(r.note)}<br><span class="small soft">${dayLabel(r.date)}, ${esc(r.from)}${r.why ? `<br>${esc(r.why)}` : ''}</span></span><b>${r.kind === 'income' ? '+' : ''}${usd(r.amount)}</b></div><select name="r${i}" aria-label="What to do with ${esc(r.note)}">${opt(r.kind === 'deposit' ? [['pay',`Deposit to ${name(r.account)}, from paycheck`],['savings',`Deposit to ${name(r.account)}, from savings`],['skip','Leave out']] : r.kind === 'income' ? [['keep','Income'],['biz','Dropshipping income'],['skip','Leave out']] : [['','Decide later'], ...C.CATS, ['skip','Leave out']], r.pick)}</select></li>`).join('')}</ul>`,
+    f => { let n = 0; rows.forEach((r, i) => { const c = f.get('r' + i); b.seen[r.bank] = r.date; if (c === 'skip') return; n++;
+      if (r.kind === 'deposit') data.deposits.push({ id:uid(), account:r.account, amount:r.amount, date:r.date, source:c, bank:r.bank }); else data.txns.push({ id:uid(), date:r.date, amount:r.amount, kind:r.kind, note:r.note, bank:r.bank, cat:r.kind === 'expense' ? c : null, biz:c === 'biz' }); });
+      const done = new Set(rows.map(r => r.bank)); b.inbox = b.inbox.filter(r => !done.has(r.bank)); commit(`${n} added`); }, { label:'Add to ledger' });
+}
+function disconnect() {
+  ask('Disconnect your bank?', '<p class="f">This removes the connection key from the ledger. To shut the key off completely, also disable it on the SimpleFIN website.</p><label class="check"><input type="checkbox" name="all"><span>Also delete every entry and balance that came from the bank</span></label>', f => {
+    if (f.get('all')) { const own = x => !String(x.bank || '').startsWith('sf:'); data.txns = data.txns.filter(own); data.deposits = data.deposits.filter(own); data.accounts.forEach(a => a.values = (a.values || []).filter(s => !s.live)); }
+    delete data.bank; commit('Disconnected'); }, { label:'Disconnect' });
+}
 const looksRight = d => d && d.v === 1 && Array.isArray(d.txns) && Array.isArray(d.deposits) && Array.isArray(d.accounts) && d.settings?.budgets && d.settings?.limits && d.base && d.years;
 async function importFile() {
   const file = await pick('.json,application/json'); if (!file) return;
   let o; try { o = JSON.parse(await file.text()); } catch { return toast('That file is not a ledger file.'); }
-  const apply = (d, f) => { if (!looksRight(d)) throw new Error('That file is not a ledger file.'); data = d; ym = C.today().slice(0, 7); commit('Ledger imported'); };
+  const apply = (d, f) => { if (!looksRight(d)) throw new Error('That file is not a ledger file.'); if (data.bank && !d.bank) d.bank = { ...data.bank, links:{}, inbox:[], seen:{}, start:B.defaultStart(d) }; data = d; ym = C.today().slice(0, 7); commit('Ledger imported'); };
   const warn = data.txns.length || data.deposits.length || Object.keys(data.base).length ? '<p class="f">This replaces everything in the ledger now.</p>' : '<p class="f">Ready to load this file into your ledger.</p>';
   if (o.ledger) ask('Import backup', warn + field('Passcode for this backup', 'pass', 'type="password" required autocomplete="off"'), async f => { const mine = f.get('pass'); let d; try { d = await V.open(mine, JSON.stringify(o), false); } catch { throw new Error('That passcode does not open this backup.'); } apply(d); }, { label:'Import' });
   else ask('Import file', warn, () => { if (!looksRight(o)) throw new Error('That file is not a ledger file.'); apply(o); }, { label:'Import' });
@@ -185,6 +225,7 @@ const ACT = {
   deposit:() => deposit(), editdep:e => deposit(data.deposits.find(d => d.id === e.id)), values, acct:e => account(e.id), sub:e => sub(e.id === 'new' ? -1 : +e.id),
   budgets() { ask('Monthly budgets', C.PERSONAL.map((c, i) => moneyField(c, 'b' + i, data.settings.budgets[c] ?? 0)).join(''), f => { C.PERSONAL.forEach((c, i) => data.settings.budgets[c] = num(f, 'b' + i)); commit('Budgets saved'); }); },
   limits() { const L = data.settings.limits; ask('Contribution limits', field('Year', 'y', 'type="number" required', data.settings.limitsYear) + moneyField('IRA', 'ira', L.ira) + moneyField('401(k), your own contributions', 'k401', L.k401) + moneyField('HSA', 'hsa', L.hsa), f => { data.settings.limitsYear = +f.get('y'); for (const k of ['ira','k401','hsa']) L[k] = num(f, k); commit('Limits saved'); }); },
+  connect, link:() => links(), inbox, sync:() => sync(), disconnect, async testbank() { try { await hookUp(B.TEST); links(); } catch (x) { toast(x.message); } },
   backup, import() { demo ? toast('Leave the sample to import your own file.') : importFile(); }, close:() => sheet.close(), lock:() => gate(), demo() { demo = true; data = sample(); start(); },
   erase() { ask('Erase this ledger?', '<p class="f">Everything on this device will be gone. Without a backup file it can’t be recovered.</p>', () => { V.erase(); setTimeout(() => gate(), 0); }, { label:'Erase ledger' }); } };
 document.addEventListener('click', e => { const b = e.target.closest('[data-do]'); if (b) ACT[b.dataset.do]?.(b.dataset); });
