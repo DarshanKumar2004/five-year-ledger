@@ -1,0 +1,35 @@
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{display:flex;flex-direction:column;height:100dvh;font:13.33px/1.2 Arial,sans-serif;color:#000;background:#fff;color-scheme:light}
+#note{margin:0;padding:6px 10px;background:#e8f0fe;font-size:13px;flex:none}
+#grid{flex:1;overflow:auto;position:relative;overscroll-behavior:contain}
+#grid:focus{outline:none}
+.wrap{position:relative;width:max-content}
+table{border-collapse:separate;border-spacing:0;table-layout:fixed}
+td,th{height:21px;padding:0 3px;border-right:1px solid #e1e1e1;border-bottom:1px solid #e1e1e1;white-space:nowrap;overflow:hidden;font-weight:400}
+thead th{position:sticky;top:0;z-index:3;background:#f8f9fa;color:#575b5f;border-color:#c4c7c5;font-size:12px}
+tbody th{position:sticky;left:0;z-index:2;background:#f8f9fa;color:#575b5f;border-color:#c4c7c5;font-size:12px}
+thead th:first-child{left:0;z-index:4}
+.b{border-color:#000}
+.h{font-weight:700;font-size:16px;text-align:center}
+.m{font-weight:700;font-size:14.67px}
+.r{text-align:right}
+.gold{background:#fbbc04}.peach{background:#fce5cd}.orange{background:#f9cb9c}.black{background:#000;border-color:#000}.yellow{background:#ff0}
+.green{background:#57bb8a}.sky{background:#ade6f7}.tan{background:#cca677}.teal{background:#46bdc6}.blue{background:#56b1eb}
+.up{background:#b7e1cd}.down{background:#f4cccc}.cream{background:#fef8e3}.straw{background:#fff2cc}
+td.in{padding:0}
+td input,td select{width:100%;height:20px;border:0;margin:0;padding:0 3px;font:inherit;background:transparent;text-align:inherit;color:inherit;border-radius:0}
+td select{appearance:none}
+td input:focus,td select:focus,td button:focus-visible{outline:2px solid #1a73e8;outline-offset:-2px;background:#fff}
+td button{width:100%;height:20px;border:0;font:inherit;background:transparent;cursor:pointer;text-decoration:underline}
+.year{color:#00f;font-weight:700}
+.chart{position:absolute;background:#fff;border:1px solid #c4c7c5;z-index:1}
+.chart text{font:12px Arial,sans-serif;fill:#444}
+.chart .t{font-size:16px;fill:#222}
+.chart .g{stroke:#ddd}
+.s1{fill:#2a6fdb;stroke:#2a6fdb}.s2{fill:#c8402f;stroke:#c8402f}
+path.s1,path.s2{fill:none;stroke-width:2.5}
+#tabs{flex:none;display:flex;gap:2px;overflow-x:auto;background:#f0f4f9;border-top:1px solid #c4c7c5;padding:0 8px env(safe-area-inset-bottom)}
+#tabs button{border:0;background:transparent;font:500 14px Arial,sans-serif;padding:12px 14px;white-space:nowrap;color:#333;cursor:pointer}
+#tabs button[aria-current=page]{background:#d3e3fd;color:#0b57d0}
+@media (pointer:coarse){td input,td select{font-size:16px}}

@@ -14,6 +14,7 @@ A private spending and investing ledger. It is a static page with no build step,
 | `js/chart.js` | Line charts |
 | `js/sample.js` | Invented demo data |
 | `js/app.js` | Screens and forms |
+| `preview/` | Spreadsheet-style view planned for the Pi, with invented numbers |
 
 ## Rules the math follows
 
