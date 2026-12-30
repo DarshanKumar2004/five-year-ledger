@@ -1,0 +1,5 @@
+ledger-import*.json
+ledger-backup*.json
+*.xlsx
+*.csv
+.env*
